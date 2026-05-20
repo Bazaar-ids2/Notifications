@@ -36,6 +36,7 @@
     "@nestjs/swagger": "^11.4.3",
     "@upstash/redis": "^1.38.0",
     "amqplib": "^2.0.1",
+    "firebase-admin": "^13.10.0",
     "mongodb": "^7.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
