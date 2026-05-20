@@ -6,7 +6,10 @@ import { ConfigModule } from "@nestjs/config";
 import configuration from "./config/configuration";
 
 @Module({
-  imports: [ConfigModule.forRoot({ load: [configuration] isGlobal: true }), HealthModule],
+  imports: [
+    ConfigModule.forRoot({ load: [configuration], isGlobal: true }),
+    HealthModule,
+  ],
   controllers: [],
   providers: [],
 })
