@@ -1,7 +1,18 @@
-import { IsString, IsOptional, IsNotEmpty, IsEmail, IsEnum, IsObject } from "class-validator";
+import {
+  IsUUID,
+  IsString,
+  IsOptional,
+  IsNotEmpty,
+  IsEmail,
+  IsEnum,
+  IsObject,
+} from "class-validator";
 import { NotificationCategory } from "../enums/notification-category.enum";
 
 export class NotificationRequestDto {
+  @IsUUID("4")
+  id!: string;
+
   @IsEmail()
   recipientEmail!: string;
 
