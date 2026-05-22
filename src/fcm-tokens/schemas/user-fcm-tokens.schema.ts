@@ -15,7 +15,7 @@ class DeviceToken {
 @Schema({ timestamps: true, collection: "fcm_tokens" })
 export class UserFCMTokens {
   @Prop({ type: String })
-  _id!: String;
+  _id!: string;
 
   @Prop({ type: [DeviceToken], default: [] })
   tokens!: DeviceToken[];
