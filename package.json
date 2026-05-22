@@ -26,6 +26,13 @@
     "@nestjs/testing": "^11.1.21",
     "@types/amqplib": "^0.10.8",
     "@types/node": "^25.9.1",
+<<<<<<< HEAD
+=======
+    "@types/supertest": "^7.2.0",
+    "@vitest/coverage-v8": "^4.1.6",
+    "supertest": "^7.2.2",
+    "testcontainers": "^12.0.0",
+>>>>>>> dee5101 (chore(deps): add vitest coverage dependency)
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.6"
