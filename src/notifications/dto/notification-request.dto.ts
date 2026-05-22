@@ -3,7 +3,6 @@ import {
   IsString,
   IsOptional,
   IsNotEmpty,
-  IsEmail,
   IsEnum,
   IsObject,
 } from "class-validator";
@@ -13,8 +12,8 @@ export class NotificationRequestDto {
   @IsUUID("4")
   id!: string;
 
-  @IsEmail()
-  recipientEmail!: string;
+  @IsString()
+  userId!: string;
 
   @IsNotEmpty()
   @IsString()

@@ -34,8 +34,8 @@ async function bootstrap() {
   await app.startAllMicroservices();
 
   console.log("Notifications service (NestJS) starting...");
-  await app.listen(port);
-  console.log(`Application is running on: http://localhost:${port}`);
+  await app.listen(port, "0.0.0.0");
+  console.log(`Application is running on port: ${port}`);
   console.log(`Deployment URL: https://notifications-ovqf.onrender.com`);
 }
 bootstrap();
