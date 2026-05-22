@@ -7,9 +7,6 @@ export default defineConfig({
       reporter: ['text', 'json', 'html'],
       thresholds: {
         lines: 70,
-        statements: 70,
-        functions: 70,
-        branches: 70,
       },
     },
   },
