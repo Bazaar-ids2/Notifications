@@ -32,4 +32,4 @@ jobs:
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          slug: Bazaar-ids2/notifications
+          slug: Bazaar-ids2/Notifications
