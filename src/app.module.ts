@@ -7,6 +7,7 @@ import { RedisModule } from "./redis/redis.module";
 import configuration from "./config/configuration";
 import { FCMTokensModule } from "./fcm-tokens/fcm-tokens.module";
 import { MongodbModule } from "./mongodb/mongodb.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { MongodbModule } from "./mongodb/mongodb.module";
     RedisModule,
     FCMTokensModule,
     MongodbModule,
+    NotificationsModule,
   ],
   controllers: [],
   providers: [],
