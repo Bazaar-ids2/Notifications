@@ -6,4 +6,6 @@ export default () => ({
   [EnvKey.REDIS_REST_TOKEN]: process.env[EnvKey.REDIS_REST_TOKEN],
   [EnvKey.REDIS_REST_URL]: process.env[EnvKey.REDIS_REST_URL],
   [EnvKey.MONGO_URI]: process.env[EnvKey.MONGO_URI],
+  [EnvKey.FIREBASE_SERVICE_ACCOUNT]:
+    process.env[EnvKey.FIREBASE_SERVICE_ACCOUNT],
 });
