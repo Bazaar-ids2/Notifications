@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import {
-  NotificationData,
   UserNotifications,
   UserNotificationsDocument,
 } from "./schemas/user-notifications.schema";
