@@ -25,10 +25,10 @@ export class NotificationBase {
   body?: string;
 
   @IsEnum(NotificationCategory)
-  @Prop({ enum: NotificationCategory, required: true })
+  @Prop({ type: String, enum: NotificationCategory, required: true })
   category!: NotificationCategory;
 
   @IsObject()
-  @Prop()
+  @Prop({ type: Object })
   metadata!: Record<string, any>;
 }
