@@ -5,7 +5,26 @@ import { GenericContainer, StartedTestContainer, Wait } from 'testcontainers';
 import { AppModule } from '../src/app.module';
 import { FCMTokensService } from '../src/fcm-tokens/fcm-tokens.service';
 import { EnvKey } from '../src/config/env.enum';
-import { describe, beforeAll, afterAll, it, expect } from 'vitest';
+import { describe, beforeAll, afterAll, it, expect, vi } from 'vitest';
+
+vi.mock("firebase-admin", () => {
+  return {
+    default: {
+      apps: [],
+      initializeApp: vi.fn(),
+      credential: { cert: vi.fn() },
+      messaging: vi.fn(() => ({
+        sendEachForMulticast: vi.fn(),
+      })),
+    },
+    apps: [],
+    initializeApp: vi.fn(),
+    credential: { cert: vi.fn() },
+    messaging: vi.fn(() => ({
+      sendEachForMulticast: vi.fn(),
+    })),
+  };
+});
 
 describe('FCMTokens Integration (Testcontainers)', () => {
   let app: INestApplication;
@@ -13,6 +32,11 @@ describe('FCMTokens Integration (Testcontainers)', () => {
   let fcmService: FCMTokensService;
 
   beforeAll(async () => {
+    // Provide dummy environment variables for Redis and Firebase
+    process.env[EnvKey.REDIS_REST_URL] = 'http://localhost:8080';
+    process.env[EnvKey.REDIS_REST_TOKEN] = 'dummy';
+    process.env[EnvKey.FIREBASE_SERVICE_ACCOUNT] = JSON.stringify({ project_id: "test" });
+
     // Use GenericContainer to have more control over the wait strategy
     mongodbContainer = await new GenericContainer('mongo:latest')
       .withExposedPorts(27017)
