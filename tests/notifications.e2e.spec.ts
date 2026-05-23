@@ -233,6 +233,40 @@ describe("NotificationsController E2E", () => {
     expect(res.body.totalPages).toBe(0);
   });
 
+  it("should return a specific notification by ID", async () => {
+    const userId = "user-single";
+    const notificationId = "single-notif-id";
+    const notification = {
+      _id: notificationId,
+      title: "Single Title",
+      body: "Single Body",
+      category: "low_stock",
+      status: "sent",
+      metadata: { key: "value" },
+    };
+
+    await userNotificationsModel.create({
+      _id: userId,
+      notifications: [notification],
+    });
+
+    const res = await request(app.getHttpServer())
+      .get(`/notifications/${notificationId}`)
+      .set("X-User-Id", userId);
+
+    expect(res.status).toBe(200);
+    expect(res.body._id).toBe(notificationId);
+    expect(res.body.title).toBe("Single Title");
+  });
+
+  it("should return 404 if notification not found", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/notifications/non-existent-id")
+      .set("X-User-Id", "some-user");
+
+    expect(res.status).toBe(404);
+  });
+
   it("should NOT process notification if it already exists in redis (deduplication)", async () => {
     // Arrange
     const userId = "user-duplicate";
