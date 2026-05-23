@@ -1,4 +1,12 @@
-import { Controller, Inject } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  NotFoundException,
+  Param,
+  Query,
+} from "@nestjs/common";
 import {
   MessagePattern,
   Payload,
@@ -15,8 +23,13 @@ import { NotificationBase } from "./base/notification.base";
 import { NotificationStatus } from "./enums/notification-status.enum";
 import { ConfigService } from "@nestjs/config";
 import { EnvKey } from "../config/env.enum";
+import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { PaginationQueryDto } from "./dto/pagination-query.dto";
+import { PaginatedNotificationResponseDto } from "./dto/paginated-notification-response.dto";
+import { NotificationData } from "./schemas/user-notifications.schema";
 
-@Controller()
+@ApiTags("notifications")
+@Controller("notifications")
 export class NotificationsController {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
@@ -111,5 +124,47 @@ export class NotificationsController {
     await this.redis.setex(`notif:${data.id}`, 3600, 1);
 
     channel.ack(originalMsg);
+  }
+
+  @Get()
+  @ApiOperation({ summary: "Get paginated user notifications" })
+  @ApiResponse({
+    status: 200,
+    description: "Returns paginated notifications",
+    type: PaginatedNotificationResponseDto,
+  })
+  async getUserNotifications(
+    @Headers("X-User-Id") userId: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.notificationsService.getUserNotifications(
+      userId,
+      query.page,
+      query.limit,
+    );
+  }
+
+  @Get(":id")
+  @ApiOperation({ summary: "Get a specific notification by ID" })
+  @ApiResponse({
+    status: 200,
+    description: "Returns the notification",
+    type: NotificationData,
+  })
+  @ApiResponse({ status: 404, description: "Notification not found" })
+  async getNotificationById(
+    @Headers("X-User-Id") userId: string,
+    @Param("id") notificationId: string,
+  ) {
+    const notification = await this.notificationsService.getNotificationById(
+      userId,
+      notificationId,
+    );
+    if (!notification) {
+      throw new NotFoundException(
+        `Notification ${notificationId} not found for user ${userId}`,
+      );
+    }
+    return notification;
   }
 }

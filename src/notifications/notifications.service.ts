@@ -5,7 +5,9 @@ import { NotificationStatus } from "./enums/notification-status.enum";
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly notificationsRepository: NotificationsRepository) {}
+  constructor(
+    private readonly notificationsRepository: NotificationsRepository,
+  ) {}
 
   async upsertNotification(
     userId: string,
@@ -17,5 +19,13 @@ export class NotificationsService {
       notification,
       status,
     );
+  }
+
+  async getUserNotifications(userId: string, page: number, limit: number) {
+    return this.notificationsRepository.getUserNotifications(userId, page, limit);
+  }
+
+  async getNotificationById(userId: string, notificationId: string) {
+    return this.notificationsRepository.getNotificationById(userId, notificationId);
   }
 }

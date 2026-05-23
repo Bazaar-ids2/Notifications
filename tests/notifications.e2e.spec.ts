@@ -15,6 +15,8 @@ import { FCMTokensService } from "../src/fcm-tokens/fcm-tokens.service";
 import { getModelToken } from "@nestjs/mongoose";
 import { UserNotifications } from "../src/notifications/schemas/user-notifications.schema";
 import { Model } from "mongoose";
+import request from "supertest";
+import { ValidationPipe } from "@nestjs/common";
 
 // 1. MOCK FIREBASE ADMIN MODULE
 const mockSendEachForMulticast = vi.fn().mockResolvedValue({
@@ -78,7 +80,9 @@ describe("NotificationsController E2E", () => {
     process.env[EnvKey.MONGO_URI] = mongoUri;
     process.env[EnvKey.RABBITMQ_URL] = rabbitUrl;
     // Provide dummy JSON so the parser doesn't crash during init
-    process.env[EnvKey.FIREBASE_SERVICE_ACCOUNT] = JSON.stringify({ project_id: "test" });
+    process.env[EnvKey.FIREBASE_SERVICE_ACCOUNT] = JSON.stringify({
+      project_id: "test",
+    });
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -88,6 +92,13 @@ describe("NotificationsController E2E", () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+      }),
+    );
 
     app.connectMicroservice<MicroserviceOptions>({
       transport: Transport.RMQ,
@@ -159,14 +170,111 @@ describe("NotificationsController E2E", () => {
     expect(mockRedisStore.has(`notif:${notificationId}`)).toBe(true);
   });
 
+  it("should return paginated notifications for a user", async () => {
+    const userId = "user-paginated";
+
+    // Seed notifications directly in the DB
+    const notifications = Array.from({ length: 15 }, (_, i) => ({
+      _id: `notif-${i}`,
+      title: `Title ${i}`,
+      body: `Body ${i}`,
+      category: "low_stock",
+      status: "sent",
+      metadata: {},
+    }));
+
+    await userNotificationsModel.create({
+      _id: userId,
+      notifications,
+    });
+
+    // Test first page
+    const res1 = await request(app.getHttpServer())
+      .get("/notifications")
+      .set("X-User-Id", userId)
+      .query({ page: 1, limit: 10 });
+
+    expect(res1.status).toBe(200);
+    expect(res1.body.data).toHaveLength(10);
+    expect(res1.body.total).toBe(15);
+    expect(res1.body.totalPages).toBe(2);
+    expect(res1.body.page).toBe(1);
+    expect(res1.body.limit).toBe(10);
+
+    // Test second page
+    const res2 = await request(app.getHttpServer())
+      .get("/notifications")
+      .set("X-User-Id", userId)
+      .query({ page: 2, limit: 10 });
+
+    expect(res2.status).toBe(200);
+    expect(res2.body.data).toHaveLength(5);
+    expect(res2.body.total).toBe(15);
+    expect(res2.body.page).toBe(2);
+
+    // Test default pagination (limit 10)
+    const resDefault = await request(app.getHttpServer())
+      .get("/notifications")
+      .set("X-User-Id", userId);
+
+    expect(resDefault.status).toBe(200);
+    expect(resDefault.body.data).toHaveLength(10);
+  });
+
+  it("should return empty results if user has no notifications", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/notifications")
+      .set("X-User-Id", "non-existent")
+      .query({ page: 1, limit: 10 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.total).toBe(0);
+    expect(res.body.totalPages).toBe(0);
+  });
+
+  it("should return a specific notification by ID", async () => {
+    const userId = "user-single";
+    const notificationId = "single-notif-id";
+    const notification = {
+      _id: notificationId,
+      title: "Single Title",
+      body: "Single Body",
+      category: "low_stock",
+      status: "sent",
+      metadata: { key: "value" },
+    };
+
+    await userNotificationsModel.create({
+      _id: userId,
+      notifications: [notification],
+    });
+
+    const res = await request(app.getHttpServer())
+      .get(`/notifications/${notificationId}`)
+      .set("X-User-Id", userId);
+
+    expect(res.status).toBe(200);
+    expect(res.body._id).toBe(notificationId);
+    expect(res.body.title).toBe("Single Title");
+  });
+
+  it("should return 404 if notification not found", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/notifications/non-existent-id")
+      .set("X-User-Id", "some-user");
+
+    expect(res.status).toBe(404);
+  });
+
   it("should NOT process notification if it already exists in redis (deduplication)", async () => {
     // Arrange
     const userId = "user-duplicate";
     const notificationId = "duplicate-uuid-123";
-    
+
     // Simulate notification already processed in Redis
     mockRedisStore.set(`notif:${notificationId}`, "1");
-    
+
     // Reset mock to track new calls
     mockSendEachForMulticast.mockClear();
 
@@ -185,7 +293,7 @@ describe("NotificationsController E2E", () => {
 
     // Assert
     expect(mockSendEachForMulticast).not.toHaveBeenCalled();
-    
+
     // Verify it wasn't added to DB again (optional but good practice)
     const userNotifs = await userNotificationsModel.findById(userId).exec();
     expect(userNotifs).toBeNull(); // No user doc should have been created for this duplicate
