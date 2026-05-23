@@ -1,4 +1,12 @@
-import { Controller, Get, Headers, Inject, Query } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  NotFoundException,
+  Param,
+  Query,
+} from "@nestjs/common";
 import {
   MessagePattern,
   Payload,
@@ -18,6 +26,7 @@ import { EnvKey } from "../config/env.enum";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { PaginationQueryDto } from "./dto/pagination-query.dto";
 import { PaginatedNotificationResponseDto } from "./dto/paginated-notification-response.dto";
+import { NotificationData } from "./schemas/user-notifications.schema";
 
 @ApiTags("notifications")
 @Controller("notifications")
@@ -133,5 +142,29 @@ export class NotificationsController {
       query.page,
       query.limit,
     );
+  }
+
+  @Get(":id")
+  @ApiOperation({ summary: "Get a specific notification by ID" })
+  @ApiResponse({
+    status: 200,
+    description: "Returns the notification",
+    type: NotificationData,
+  })
+  @ApiResponse({ status: 404, description: "Notification not found" })
+  async getNotificationById(
+    @Headers("X-User-Id") userId: string,
+    @Param("id") notificationId: string,
+  ) {
+    const notification = await this.notificationsService.getNotificationById(
+      userId,
+      notificationId,
+    );
+    if (!notification) {
+      throw new NotFoundException(
+        `Notification ${notificationId} not found for user ${userId}`,
+      );
+    }
+    return notification;
   }
 }
