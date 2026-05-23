@@ -5,9 +5,11 @@ import { RedisModule } from "../redis/redis.module";
 import { FCMTokensModule } from "../fcm-tokens/fcm-tokens.module";
 import { MongooseModule } from "@nestjs/mongoose";
 import {
-  NotificationData,
-  NotificationSchema,
-} from "./schemas/notification.schema";
+  UserNotifications,
+  UserNotificationsSchema,
+} from "./schemas/user-notifications.schema";
+import { NotificationsRepository } from "./notifications.repository";
+import { NotificationsService } from "./notifications.service";
 
 @Module({
   imports: [
@@ -16,11 +18,13 @@ import {
     FCMTokensModule,
     MongooseModule.forFeature([
       {
-        name: NotificationData.name,
-        schema: NotificationSchema,
+        name: UserNotifications.name,
+        schema: UserNotificationsSchema,
       },
     ]),
   ],
   controllers: [NotificationsController],
+  providers: [NotificationsRepository, NotificationsService],
+  exports: [NotificationsService],
 })
 export class NotificationsModule {}
