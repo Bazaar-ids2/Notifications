@@ -267,6 +267,44 @@ describe("NotificationsController E2E", () => {
     expect(res.status).toBe(404);
   });
 
+  it("should update a notification status", async () => {
+    const userId = "user-update-status";
+    const notificationId = "notif-to-update";
+    const notification = {
+      _id: notificationId,
+      title: "Update Me",
+      body: "Status will change",
+      category: "low_stock",
+      status: "sent",
+      metadata: {},
+    };
+
+    await userNotificationsModel.create({
+      _id: userId,
+      notifications: [notification],
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/notifications/${notificationId}/status`)
+      .set("X-User-Id", userId)
+      .send({ status: "read" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe("Notification status updated successfully");
+
+    const updatedUser = await userNotificationsModel.findById(userId).exec();
+    expect(updatedUser.notifications[0].status).toBe("read");
+  });
+
+  it("should return 400 for invalid status update", async () => {
+    const res = await request(app.getHttpServer())
+      .patch("/notifications/any-id/status")
+      .set("X-User-Id", "any-user")
+      .send({ status: "invalid-status" });
+
+    expect(res.status).toBe(400);
+  });
+
   it("should NOT process notification if it already exists in redis (deduplication)", async () => {
     // Arrange
     const userId = "user-duplicate";
