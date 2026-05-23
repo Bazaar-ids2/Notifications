@@ -7,7 +7,7 @@ export type UserNotificationsDocument = HydratedDocument<UserNotifications>;
 
 @Schema()
 export class NotificationData extends NotificationBase {
-  @Prop({ required: true, enum: NotificationStatus })
+  @Prop({ required: true, type: String, enum: NotificationStatus })
   status!: NotificationStatus;
 }
 
