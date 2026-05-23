@@ -14,10 +14,6 @@ export class NotificationBase {
   @Prop({ required: true, _id: true, unique: true })
   _id!: string;
 
-  @IsString()
-  @Prop({ required: true })
-  userId!: string;
-
   @IsNotEmpty()
   @IsString()
   @Prop({ required: true })
