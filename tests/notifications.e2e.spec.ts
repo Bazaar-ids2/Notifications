@@ -158,4 +158,36 @@ describe("NotificationsController E2E", () => {
     // Verify duplicate prevention flag in Redis
     expect(mockRedisStore.has(`notif:${notificationId}`)).toBe(true);
   });
+
+  it("should NOT process notification if it already exists in redis (deduplication)", async () => {
+    // Arrange
+    const userId = "user-duplicate";
+    const notificationId = "duplicate-uuid-123";
+    
+    // Simulate notification already processed in Redis
+    mockRedisStore.set(`notif:${notificationId}`, "1");
+    
+    // Reset mock to track new calls
+    mockSendEachForMulticast.mockClear();
+
+    const payload = {
+      id: notificationId,
+      userId: userId,
+      title: "Duplicate Title",
+      body: "Duplicate Body",
+      category: "promotion",
+      metadata: {},
+    };
+
+    // Act
+    rmqClient.emit("send_notification", payload);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    // Assert
+    expect(mockSendEachForMulticast).not.toHaveBeenCalled();
+    
+    // Verify it wasn't added to DB again (optional but good practice)
+    const userNotifs = await userNotificationsModel.findById(userId).exec();
+    expect(userNotifs).toBeNull(); // No user doc should have been created for this duplicate
+  });
 });
