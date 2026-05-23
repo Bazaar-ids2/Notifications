@@ -10,12 +10,16 @@ import { REDIS_CLIENT } from "../redis/redis.module";
 import { Redis } from "@upstash/redis";
 import { FCMTokensService } from "../fcm-tokens/fcm-tokens.service";
 import * as admin from "firebase-admin";
+import { NotificationsService } from "./notifications.service";
+import { NotificationBase } from "./base/notification.base";
+import { NotificationStatus } from "./enums/notification-status.enum";
 
 @Controller()
 export class NotificationsController {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly fcmTokensService: FCMTokensService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   @MessagePattern("send_notification")
@@ -31,11 +35,26 @@ export class NotificationsController {
     const exists = await this.redis.exists(`notif:${data.id}`);
     if (exists) {
       console.info("Notification already sent: ", data.id);
+      channel.ack(originalMsg);
       return;
     }
 
     const fcmTokens = await this.fcmTokensService.getTokens(data.userId);
-    //TODO: persist the notification with "PENDING" status in db
+
+    const notification: NotificationBase = {
+      _id: data.id,
+      title: data.title,
+      body: data.body,
+      category: data.category,
+      metadata: data.metadata,
+    };
+
+    await this.notificationsService.upsertNotification(
+      data.userId,
+      notification,
+      NotificationStatus.PENDING,
+    );
+
     const fcmPayload: admin.messaging.MulticastMessage = {
       tokens: fcmTokens,
       notification: {
@@ -69,8 +88,12 @@ export class NotificationsController {
         this.fcmTokensService.removeToken(data.userId, token);
       }
     }
-    //TODO: update notification status to "SENT" in db
-    await this.redis.setex(data.id, 3600, 1);
-    //TODO: ack manually to rabbitMQ
+    await this.notificationsService.upsertNotification(
+      data.userId,
+      notification,
+      NotificationStatus.SENT,
+    );
+    await this.redis.setex(`notif:${data.id}`, 3600, 1);
+    channel.ack(originalMsg);
   }
 }
