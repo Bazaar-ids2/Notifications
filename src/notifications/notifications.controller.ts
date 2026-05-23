@@ -72,6 +72,7 @@ export class NotificationsController {
         },
       },
     };
+
     const response = await admin.messaging().sendEachForMulticast(fcmPayload);
     if (response.failureCount > 0) {
       const failedTokens: string[] = [];
@@ -88,12 +89,15 @@ export class NotificationsController {
         this.fcmTokensService.removeToken(data.userId, token);
       }
     }
+
     await this.notificationsService.upsertNotification(
       data.userId,
       notification,
       NotificationStatus.SENT,
     );
+
     await this.redis.setex(`notif:${data.id}`, 3600, 1);
+
     channel.ack(originalMsg);
   }
 }
