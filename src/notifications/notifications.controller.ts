@@ -13,6 +13,8 @@ import * as admin from "firebase-admin";
 import { NotificationsService } from "./notifications.service";
 import { NotificationBase } from "./base/notification.base";
 import { NotificationStatus } from "./enums/notification-status.enum";
+import { ConfigService } from "@nestjs/config";
+import { EnvKey } from "../config/env.enum";
 
 @Controller()
 export class NotificationsController {
@@ -20,7 +22,17 @@ export class NotificationsController {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly fcmTokensService: FCMTokensService,
     private readonly notificationsService: NotificationsService,
-  ) {}
+    private readonly configService: ConfigService,
+  ) {
+    if (admin.apps.length === 0) {
+      const serviceAccount = JSON.parse(
+        this.configService.get(EnvKey.FIREBASE_SERVICE_ACCOUNT) || "{}",
+      );
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+    }
+  }
 
   @MessagePattern("send_notification")
   async handleNotification(
