@@ -1,10 +1,12 @@
 import {
+  Body,
   Controller,
   Get,
   Headers,
   Inject,
   NotFoundException,
   Param,
+  Patch,
   Query,
 } from "@nestjs/common";
 import {
@@ -27,6 +29,7 @@ import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { PaginationQueryDto } from "./dto/pagination-query.dto";
 import { PaginatedNotificationResponseDto } from "./dto/paginated-notification-response.dto";
 import { NotificationData } from "./schemas/user-notifications.schema";
+import { UpdateNotificationStatusDto } from "./dto/update-notification-status.dto";
 
 @ApiTags("notifications")
 @Controller("notifications")
@@ -166,5 +169,32 @@ export class NotificationsController {
       );
     }
     return notification;
+  }
+
+  @Patch(":id/status")
+  @ApiOperation({ summary: "Update a notification status" })
+  @ApiResponse({
+    status: 200,
+    description: "Notification status updated",
+  })
+  @ApiResponse({ status: 404, description: "Notification not found" })
+  async updateNotificationStatus(
+    @Headers("X-User-Id") userId: string,
+    @Param("id") notificationId: string,
+    @Body() updateDto: UpdateNotificationStatusDto,
+  ) {
+    const result = await this.notificationsService.updateNotificationStatus(
+      userId,
+      notificationId,
+      updateDto.status,
+    );
+
+    if (result.matchedCount === 0) {
+      throw new NotFoundException(
+        `Notification ${notificationId} not found for user ${userId}`,
+      );
+    }
+
+    return { message: "Notification status updated successfully" };
   }
 }
