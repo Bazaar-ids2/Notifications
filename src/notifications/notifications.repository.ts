@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import {
+  NotificationData,
   UserNotifications,
   UserNotificationsDocument,
 } from "./schemas/user-notifications.schema";
@@ -33,5 +34,49 @@ export class NotificationsRepository {
       );
     }
     return result;
+  }
+
+  async getUserNotifications(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    data: NotificationData[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
+    const skip = (page - 1) * limit;
+
+    const aggregationResults = await this.userNotificationsModel.aggregate([
+      { $match: { _id: userId } },
+      {
+        $project: {
+          total: { $size: "$notifications" },
+          data: { $slice: ["$notifications", skip, limit] },
+        },
+      },
+    ]);
+
+    if (!aggregationResults || aggregationResults.length === 0) {
+      return {
+        data: [],
+        total: 0,
+        page,
+        limit,
+        totalPages: 0,
+      };
+    }
+
+    const { data, total } = aggregationResults[0];
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 }
