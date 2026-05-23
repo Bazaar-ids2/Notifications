@@ -89,10 +89,25 @@ export class NotificationsRepository {
       { "notifications.$": 1 },
     );
 
-    if (!userDoc || !userDoc.notifications || userDoc.notifications.length === 0) {
+    if (
+      !userDoc ||
+      !userDoc.notifications ||
+      userDoc.notifications.length === 0
+    ) {
       return null;
     }
 
     return userDoc.notifications[0];
+  }
+
+  async updateNotificationStatus(
+    userId: string,
+    notificationId: string,
+    status: NotificationStatus,
+  ) {
+    return this.userNotificationsModel.updateOne(
+      { _id: userId, "notifications._id": notificationId },
+      { $set: { "notifications.$.status": status } },
+    );
   }
 }
