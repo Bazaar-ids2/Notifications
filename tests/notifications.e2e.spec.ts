@@ -1,0 +1,193 @@
+import { Test, TestingModule } from "@nestjs/testing";
+import { INestApplication } from "@nestjs/common";
+import { GenericContainer, StartedTestContainer, Wait } from "testcontainers";
+import { AppModule } from "../src/app.module";
+import { EnvKey } from "../src/config/env.enum";
+import { describe, beforeAll, afterAll, it, expect, vi } from "vitest";
+import {
+  Transport,
+  MicroserviceOptions,
+  ClientProxy,
+  ClientProxyFactory,
+} from "@nestjs/microservices";
+import { REDIS_CLIENT } from "../src/redis/redis.module";
+import { FCMTokensService } from "../src/fcm-tokens/fcm-tokens.service";
+import { getModelToken } from "@nestjs/mongoose";
+import { UserNotifications } from "../src/notifications/schemas/user-notifications.schema";
+import { Model } from "mongoose";
+
+// 1. MOCK FIREBASE ADMIN MODULE
+const mockSendEachForMulticast = vi.fn().mockResolvedValue({
+  failureCount: 0,
+  successCount: 1,
+  responses: [{ success: true }],
+});
+
+vi.mock("firebase-admin", () => {
+  return {
+    default: {
+      apps: [],
+      initializeApp: vi.fn(),
+      credential: { cert: vi.fn() },
+      messaging: vi.fn(() => ({
+        sendEachForMulticast: mockSendEachForMulticast,
+      })),
+    },
+    apps: [],
+    initializeApp: vi.fn(),
+    credential: { cert: vi.fn() },
+    messaging: vi.fn(() => ({
+      sendEachForMulticast: mockSendEachForMulticast,
+    })),
+  };
+});
+
+describe("NotificationsController E2E", () => {
+  let app: INestApplication;
+  let mongodbContainer: StartedTestContainer;
+  let rabbitmqContainer: StartedTestContainer;
+  let rmqClient: ClientProxy;
+  let userNotificationsModel: Model<any>;
+  let fcmService: FCMTokensService;
+
+  // 2. MOCK UPSTASH REDIS IN-MEMORY
+  const mockRedisStore = new Map<string, string>();
+  const mockRedisClient = {
+    exists: vi.fn(async (key: string) => (mockRedisStore.has(key) ? 1 : 0)),
+    setex: vi.fn(async (key: string, _ttl: number, val: string) => {
+      mockRedisStore.set(key, val);
+      return "OK";
+    }),
+  };
+
+  beforeAll(async () => {
+    // 3. START TEST CONTAINERS
+    mongodbContainer = await new GenericContainer("mongo:latest")
+      .withExposedPorts(27017)
+      .withWaitStrategy(Wait.forLogMessage(/Waiting for connections/))
+      .start();
+
+    rabbitmqContainer = await new GenericContainer("rabbitmq:3-management")
+      .withExposedPorts(5672)
+      .withWaitStrategy(Wait.forLogMessage(/Server startup complete/))
+      .start();
+
+    const mongoUri = `mongodb://${mongodbContainer.getHost()}:${mongodbContainer.getMappedPort(27017)}/notifications_e2e_test`;
+    const rabbitUrl = `amqp://${rabbitmqContainer.getHost()}:${rabbitmqContainer.getMappedPort(5672)}`;
+
+    process.env[EnvKey.MONGO_URI] = mongoUri;
+    process.env[EnvKey.RABBITMQ_URL] = rabbitUrl;
+    // Provide dummy JSON so the parser doesn't crash during init
+    process.env[EnvKey.FIREBASE_SERVICE_ACCOUNT] = JSON.stringify({ project_id: "test" });
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(REDIS_CLIENT)
+      .useValue(mockRedisClient) // Inject our in-memory Redis mock
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+
+    app.connectMicroservice<MicroserviceOptions>({
+      transport: Transport.RMQ,
+      options: {
+        urls: [rabbitUrl],
+        queue: "notifications_queue",
+        queueOptions: { durable: false },
+      },
+    });
+
+    await app.startAllMicroservices();
+    await app.init();
+
+    // 4. SETUP RABBITMQ CLIENT FOR TESTING
+    rmqClient = ClientProxyFactory.create({
+      transport: Transport.RMQ,
+      options: {
+        urls: [rabbitUrl],
+        queue: "notifications_queue",
+        queueOptions: { durable: false },
+      },
+    });
+    await rmqClient.connect();
+
+    userNotificationsModel = app.get(getModelToken(UserNotifications.name));
+    fcmService = app.get(FCMTokensService);
+  }, 120000);
+
+  afterAll(async () => {
+    if (rmqClient) rmqClient.close();
+    if (app) await app.close();
+    if (mongodbContainer) await mongodbContainer.stop();
+    if (rabbitmqContainer) await rabbitmqContainer.stop();
+  });
+
+  it("should process notification, persist it, and invoke firebase multicast", async () => {
+    const userId = "user-123";
+    const notificationId = "550e8400-e29b-41d4-a716-446655440000";
+    await fcmService.registerFCMToken(userId, "fcm-token-test");
+
+    const payload = {
+      id: notificationId,
+      userId: userId,
+      title: "Test Title",
+      body: "Test Body",
+      category: "promotion",
+      metadata: { key: "value" },
+    };
+
+    rmqClient.emit("send_notification", payload);
+
+    // Wait briefly for the microservice to process the RMQ message
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    // Verify Firebase FCM was called with correct payload
+    expect(mockSendEachForMulticast).toHaveBeenCalled();
+    const fcmCallArg = mockSendEachForMulticast.mock.calls[0][0];
+    expect(fcmCallArg.tokens).toContain("fcm-token-test");
+    expect(fcmCallArg.notification.title).toBe("Test Title");
+
+    // Verify DB Persistence
+    const userNotifs = await userNotificationsModel.findById(userId).exec();
+    expect(userNotifs).toBeDefined();
+    expect(userNotifs.notifications).toHaveLength(1);
+    expect(userNotifs.notifications[0].title).toBe("Test Title");
+    expect(userNotifs.notifications[0].status).toBe("sent");
+
+    // Verify duplicate prevention flag in Redis
+    expect(mockRedisStore.has(`notif:${notificationId}`)).toBe(true);
+  });
+
+  it("should NOT process notification if it already exists in redis (deduplication)", async () => {
+    // Arrange
+    const userId = "user-duplicate";
+    const notificationId = "duplicate-uuid-123";
+    
+    // Simulate notification already processed in Redis
+    mockRedisStore.set(`notif:${notificationId}`, "1");
+    
+    // Reset mock to track new calls
+    mockSendEachForMulticast.mockClear();
+
+    const payload = {
+      id: notificationId,
+      userId: userId,
+      title: "Duplicate Title",
+      body: "Duplicate Body",
+      category: "promotion",
+      metadata: {},
+    };
+
+    // Act
+    rmqClient.emit("send_notification", payload);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    // Assert
+    expect(mockSendEachForMulticast).not.toHaveBeenCalled();
+    
+    // Verify it wasn't added to DB again (optional but good practice)
+    const userNotifs = await userNotificationsModel.findById(userId).exec();
+    expect(userNotifs).toBeNull(); // No user doc should have been created for this duplicate
+  });
+});

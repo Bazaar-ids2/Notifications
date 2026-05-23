@@ -1,31 +1,13 @@
-import {
-  IsUUID,
-  IsString,
-  IsOptional,
-  IsNotEmpty,
-  IsEnum,
-  IsObject,
-} from "class-validator";
-import { NotificationCategory } from "../enums/notification-category.enum";
+import { IsString, IsUUID } from "class-validator";
+import { NotificationBase } from "../base/notification.base";
+import { OmitType } from "@nestjs/swagger";
 
-export class NotificationRequestDto {
+export class NotificationRequestDto extends OmitType(NotificationBase, [
+  "_id",
+] as const) {
   @IsUUID("4")
   id!: string;
 
   @IsString()
   userId!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  title!: string;
-
-  @IsOptional()
-  @IsString()
-  body?: string;
-
-  @IsEnum(NotificationCategory)
-  category!: NotificationCategory;
-
-  @IsObject()
-  metadata!: Record<string, any>;
 }
