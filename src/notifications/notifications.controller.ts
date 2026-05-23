@@ -113,9 +113,11 @@ export class NotificationsController {
         }
       });
 
-      for (const token of failedTokens) {
-        this.fcmTokensService.removeToken(data.userId, token);
-      }
+      await Promise.all(
+        failedTokens.map((token) =>
+          this.fcmTokensService.removeToken(data.userId, token),
+        ),
+      );
     }
 
     await this.notificationsService.upsertNotification(
