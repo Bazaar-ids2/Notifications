@@ -79,4 +79,20 @@ export class NotificationsRepository {
       totalPages: Math.ceil(total / limit),
     };
   }
+
+  async getNotificationById(
+    userId: string,
+    notificationId: string,
+  ): Promise<NotificationData | null> {
+    const userDoc = await this.userNotificationsModel.findOne(
+      { _id: userId, "notifications._id": notificationId },
+      { "notifications.$": 1 },
+    );
+
+    if (!userDoc || !userDoc.notifications || userDoc.notifications.length === 0) {
+      return null;
+    }
+
+    return userDoc.notifications[0];
+  }
 }
