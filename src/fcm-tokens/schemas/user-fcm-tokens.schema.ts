@@ -5,7 +5,7 @@ export type UserFCMTokensDocument = HydratedDocument<UserFCMTokens>;
 
 @Schema()
 class DeviceToken {
-  @Prop({ required: true, unique: true, sparse: true })
+  @Prop({ required: true })
   token!: string;
 
   @Prop({ required: true })
