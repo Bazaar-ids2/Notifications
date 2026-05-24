@@ -131,9 +131,17 @@ export class NotificationsController {
     this.redis.setex(`notif:${data.id}`, 3600, 1);
 
     channel.ack(originalMsg);
-    }
+  }
 
-    @Get("sent-count")
+  @EventPattern()
+  async debugHandler(@Payload() data: any, @Ctx() context: RmqContext) {
+    console.log("DEBUG: Catch-all handler received message");
+    console.log("DEBUG: Pattern/Subject:", context.getPattern());
+    console.log("DEBUG: Data:", JSON.stringify(data));
+    console.log("DEBUG: Raw Message:", JSON.stringify(context.getMessage()));
+  }
+
+  @Get("sent-count")
     @ApiOperation({ summary: "Get amount of notifications with SENT state" })
     @ApiResponse({
     status: 200,
