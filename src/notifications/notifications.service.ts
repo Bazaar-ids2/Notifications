@@ -47,4 +47,8 @@ export class NotificationsService {
       status,
     );
   }
+
+  async getSentNotifications(userId: string): Promise<number> {
+    return this.notificationsRepository.getSentNotifications(userId);
+  }
 }
