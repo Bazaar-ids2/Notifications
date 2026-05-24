@@ -27,6 +27,14 @@ async function bootstrap() {
       urls: [rabbitUrl],
       queue: "notifications_queue",
       queueOptions: { durable: false },
+      deserializer: {
+        deserialize(value) {
+          if (value && value.pattern === undefined && value.data === undefined) {
+            return { pattern: "send_notification", data: value };
+          }
+          return value;
+        },
+      },
     },
   });
 
