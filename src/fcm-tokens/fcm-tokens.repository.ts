@@ -14,12 +14,13 @@ export class FCMTokensRepository {
   ) {}
 
   async addFCMTokenToUser(userId: string, token: string) {
-    // First, remove the token if it exists (to update its timestamp and prevent duplicates)
-    await this.userFCMModel.findByIdAndUpdate(userId, {
-      $pull: { tokens: { token } },
-    });
+    // First, remove the token from ANY user that might have it (to ensure uniqueness and update timestamp)
+    await this.userFCMModel.updateMany(
+      { "tokens.token": token },
+      { $pull: { tokens: { token } } },
+    );
 
-    // Then add it with the new timestamp
+    // Then add it to the target user with the new timestamp
     return this.userFCMModel
       .findByIdAndUpdate(
         userId,

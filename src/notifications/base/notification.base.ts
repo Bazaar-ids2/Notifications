@@ -13,7 +13,7 @@ import { NotificationCategory } from "../enums/notification-category.enum";
 export class NotificationBase {
   @ApiProperty({ example: "550e8400-e29b-41d4-a716-446655440000" })
   @IsUUID("4")
-  @Prop({ required: true, _id: true, unique: true })
+  @Prop({ required: true, _id: true, unique: true, sparse: true })
   _id!: string;
 
   @ApiProperty({ example: "Order Shipped" })

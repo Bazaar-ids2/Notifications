@@ -108,6 +108,34 @@ describe('FCMTokens Integration (Testcontainers)', () => {
       expect(tokens).toContain(token2);
     });
 
+    it('should allow different users to register the same token (transferring it)', async () => {
+      const user1 = 'user-1-transfer';
+      const user2 = 'user-2-transfer';
+      const token = 'shared-token';
+
+      // User 1 registers the token
+      await request(app.getHttpServer())
+        .post('/fcm-tokens')
+        .set('X-User-Id', user1)
+        .send({ token })
+        .expect(201);
+
+      // User 2 registers the SAME token
+      await request(app.getHttpServer())
+        .post('/fcm-tokens')
+        .set('X-User-Id', user2)
+        .send({ token })
+        .expect(201);
+
+      // Verify User 2 has the token
+      const tokens2 = await fcmService.getTokens(user2);
+      expect(tokens2).toContain(token);
+
+      // Verify User 1 NO LONGER has the token (because it was transferred)
+      const tokens1 = await fcmService.getTokens(user1);
+      expect(tokens1).not.toContain(token);
+    });
+
     it('should be idempotent (not add the same token twice)', async () => {
       const userId = 'user-idempotent';
       const token = 'same-token';
