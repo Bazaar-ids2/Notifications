@@ -10,7 +10,7 @@ import {
   Query,
 } from "@nestjs/common";
 import {
-  MessagePattern,
+  EventPattern,
   Payload,
   Ctx,
   RmqContext,
