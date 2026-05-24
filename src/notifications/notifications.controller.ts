@@ -51,7 +51,7 @@ export class NotificationsController {
     }
   }
 
-  @MessagePattern("send_notification")
+  @EventPattern("send_notification")
   async handleNotification(
     @Payload() data: NotificationRequestDto,
     @Ctx() context: RmqContext,
