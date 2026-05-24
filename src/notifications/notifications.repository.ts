@@ -110,4 +110,25 @@ export class NotificationsRepository {
       { $set: { "notifications.$.status": status } },
     );
   }
+
+  async getSentNotifications(userId: string): Promise<number> {
+    const result = await this.userNotificationsModel.aggregate([
+      { $match: { _id: userId } },
+      {
+        $project: {
+          count: {
+            $size: {
+              $filter: {
+                input: "$notifications",
+                as: "notification",
+                cond: { $eq: ["$$notification.status", NotificationStatus.SENT] },
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    return result.length > 0 ? result[0].count : 0;
+  }
 }
