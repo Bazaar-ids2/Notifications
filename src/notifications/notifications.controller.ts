@@ -10,7 +10,7 @@ import {
   Query,
 } from "@nestjs/common";
 import {
-  EventPattern,
+  MessagePattern,
   Payload,
   Ctx,
   RmqContext,
@@ -51,7 +51,7 @@ export class NotificationsController {
     }
   }
 
-  @EventPattern("send_notification")
+  @MessagePattern("send_notification")
   async handleNotification(
     @Payload() data: NotificationRequestDto,
     @Ctx() context: RmqContext,
@@ -131,14 +131,6 @@ export class NotificationsController {
     this.redis.setex(`notif:${data.id}`, 3600, 1);
 
     channel.ack(originalMsg);
-  }
-
-  @EventPattern()
-  async debugHandler(@Payload() data: any, @Ctx() context: RmqContext) {
-    console.log("DEBUG: Catch-all handler received message");
-    console.log("DEBUG: Pattern/Subject:", context.getPattern());
-    console.log("DEBUG: Data:", JSON.stringify(data));
-    console.log("DEBUG: Raw Message:", JSON.stringify(context.getMessage()));
   }
 
   @Get("sent-count")
