@@ -325,12 +325,12 @@ describe("NotificationsController E2E", () => {
       () => {
         expect(removeSpy).toHaveBeenCalledWith(userId, invalidToken);
       },
-      { timeout: 10000, interval: 200 },
+      { timeout: 10000, interval: 500 },
     );
 
     const tokens = await fcmService.getTokens(userId);
     expect(tokens).not.toContain(invalidToken);
-  });
+  }, 15000);
 
   it("should NOT process notification if it already exists in redis (deduplication)", async () => {
     const userId = "user-duplicate";

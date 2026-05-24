@@ -133,14 +133,6 @@ export class NotificationsController {
     channel.ack(originalMsg);
   }
 
-  @EventPattern()
-  async debugHandler(@Payload() data: any, @Ctx() context: RmqContext) {
-    console.log("DEBUG: Catch-all handler received message");
-    console.log("DEBUG: Pattern/Subject:", context.getPattern());
-    console.log("DEBUG: Data:", JSON.stringify(data));
-    console.log("DEBUG: Raw Message:", JSON.stringify(context.getMessage()));
-  }
-
   @Get("sent-count")
     @ApiOperation({ summary: "Get amount of notifications with SENT state" })
     @ApiResponse({
