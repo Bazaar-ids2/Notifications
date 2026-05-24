@@ -98,6 +98,7 @@ export class NotificationsController {
         priority: "high",
         notification: {
           channelId: "default_channel",
+          sound: "default",
         },
       },
     };
