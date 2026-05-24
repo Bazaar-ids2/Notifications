@@ -10,7 +10,7 @@ import {
   Query,
 } from "@nestjs/common";
 import {
-  MessagePattern,
+  EventPattern,
   Payload,
   Ctx,
   RmqContext,
@@ -51,7 +51,7 @@ export class NotificationsController {
     }
   }
 
-  @MessagePattern("send_notification")
+  @EventPattern("send_notification")
   async handleNotification(
     @Payload() data: NotificationRequestDto,
     @Ctx() context: RmqContext,
@@ -98,6 +98,7 @@ export class NotificationsController {
         priority: "high",
         notification: {
           channelId: "default_channel",
+          sound: "default",
         },
       },
     };
