@@ -14,24 +14,40 @@ export class FCMTokensRepository {
   ) {}
 
   async addFCMTokenToUser(userId: string, token: string) {
-    // First, remove the token from ANY user that might have it (to ensure uniqueness and update timestamp)
-    await this.userFCMModel.updateMany(
-      { "tokens.token": token },
-      { $pull: { tokens: { token } } },
-    );
+    const maxRetries = 3;
+    let delay = 100;
 
-    // Then add it to the target user with the new timestamp
-    return this.userFCMModel
-      .findByIdAndUpdate(
-        userId,
-        {
-          $push: {
-            tokens: { token, updatedAt: new Date() },
-          },
-        },
-        { upsert: true, returnDocument: "after" },
-      )
-      .exec();
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        // First, remove the token from ANY user that might have it (to ensure uniqueness and update timestamp)
+        await this.userFCMModel.updateMany(
+          { "tokens.token": token },
+          { $pull: { tokens: { token } } },
+        );
+
+        // Then add it to the target user with the new timestamp
+        return await this.userFCMModel
+          .findByIdAndUpdate(
+            userId,
+            {
+              $push: {
+                tokens: { token, updatedAt: new Date() },
+              },
+            },
+            { upsert: true, returnDocument: "after" },
+          )
+          .exec();
+      } catch (error: any) {
+        if (error.code === 11000 && i < maxRetries - 1) {
+          // If duplicate key error, someone else might have inserted it between our updateMany and findByIdAndUpdate
+          // Wait a bit and retry
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          delay *= 2;
+          continue;
+        }
+        throw error;
+      }
+    }
   }
 
   async getTokensOfUser(userId: string): Promise<string[]> {

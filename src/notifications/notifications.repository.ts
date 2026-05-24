@@ -21,19 +21,33 @@ export class NotificationsRepository {
     notification: NotificationBase,
     status: NotificationStatus,
   ) {
-    const result = await this.userNotificationsModel.updateOne(
-      { _id: userId, "notifications._id": notification._id },
-      { $set: { "notifications.$": { ...notification, status } } },
-    );
+    const maxRetries = 3;
+    let delay = 100;
 
-    if (result.matchedCount === 0) {
-      return this.userNotificationsModel.updateOne(
-        { _id: userId },
-        { $push: { notifications: { ...notification, status } } },
-        { upsert: true },
-      );
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        const result = await this.userNotificationsModel.updateOne(
+          { _id: userId, "notifications._id": notification._id },
+          { $set: { "notifications.$": { ...notification, status } } },
+        );
+
+        if (result.matchedCount === 0) {
+          return await this.userNotificationsModel.updateOne(
+            { _id: userId },
+            { $push: { notifications: { ...notification, status } } },
+            { upsert: true },
+          );
+        }
+        return result;
+      } catch (error: any) {
+        if (error.code === 11000 && i < maxRetries - 1) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          delay *= 2;
+          continue;
+        }
+        throw error;
+      }
     }
-    return result;
   }
 
   async getUserNotifications(
