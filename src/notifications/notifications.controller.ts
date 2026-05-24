@@ -30,6 +30,7 @@ import { PaginationQueryDto } from "./dto/pagination-query.dto";
 import { PaginatedNotificationResponseDto } from "./dto/paginated-notification-response.dto";
 import { NotificationData } from "./schemas/user-notifications.schema";
 import { UpdateNotificationStatusDto } from "./dto/update-notification-status.dto";
+import { SentNotificationsAmountDTO } from "./dto/sent-notifications-amount.dto";
 
 @ApiTags("notifications")
 @Controller("notifications")
@@ -126,12 +127,25 @@ export class NotificationsController {
       NotificationStatus.SENT,
     );
 
-    await this.redis.setex(`notif:${data.id}`, 3600, 1);
+    this.redis.setex(`notif:${data.id}`, 3600, 1);
 
     channel.ack(originalMsg);
-  }
+    }
 
-  @Get()
+    @Get("sent-count")
+    @ApiOperation({ summary: "Get amount of notifications with SENT state" })
+    @ApiResponse({
+    status: 200,
+    description: "Returns amount of notifications",
+    type: SentNotificationsAmountDTO,
+    })
+    async getSentNotifications(
+      @Headers("X-User-Id") userId: string,
+    ): Promise<SentNotificationsAmountDTO> {
+      const amount = await this.notificationsService.getSentNotifications(userId);
+      return { amount };
+    }
+    @Get()
   @ApiOperation({ summary: "Get paginated user notifications" })
   @ApiResponse({
     status: 200,

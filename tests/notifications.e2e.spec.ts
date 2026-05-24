@@ -345,4 +345,53 @@ describe("NotificationsController E2E", () => {
     const userNotifs = await userNotificationsModel.findById(userId).exec();
     expect(userNotifs).toBeNull();
   });
+
+  describe("GET /notifications/sent-count", () => {
+    it("should return the count of sent notifications for a user", async () => {
+      const userId = "user-count-sent";
+      const notifications = [
+        { _id: "n1", title: "T1", body: "B1", category: "low_stock", status: "sent", metadata: {} },
+        { _id: "n2", title: "T2", body: "B2", category: "low_stock", status: "sent", metadata: {} },
+        { _id: "n3", title: "T3", body: "B3", category: "low_stock", status: "read", metadata: {} },
+      ];
+
+      await userNotificationsModel.create({
+        _id: userId,
+        notifications,
+      });
+
+      const res = await request(app.getHttpServer())
+        .get("/notifications/sent-count")
+        .set("X-User-Id", userId);
+
+      expect(res.status).toBe(200);
+      expect(res.body.amount).toBe(2);
+    });
+
+    it("should return 0 if the user has no sent notifications", async () => {
+      const userId = "user-no-sent";
+      await userNotificationsModel.create({
+        _id: userId,
+        notifications: [
+          { _id: "n4", title: "T4", body: "B4", category: "low_stock", status: "read", metadata: {} },
+        ],
+      });
+
+      const res = await request(app.getHttpServer())
+        .get("/notifications/sent-count")
+        .set("X-User-Id", userId);
+
+      expect(res.status).toBe(200);
+      expect(res.body.amount).toBe(0);
+    });
+
+    it("should return 0 if the user does not exist", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/notifications/sent-count")
+        .set("X-User-Id", "non-existent-user");
+
+      expect(res.status).toBe(200);
+      expect(res.body.amount).toBe(0);
+    });
+  });
 });
