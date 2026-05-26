@@ -84,42 +84,48 @@ export class NotificationsController {
       NotificationStatus.PENDING,
     );
 
-    const fcmPayload: admin.messaging.MulticastMessage = {
-      tokens: fcmTokens,
-      notification: {
-        title: data.title,
-        body: data.body,
-      },
-      data: {
-        category: data.category,
-        metadata: JSON.stringify(data.metadata),
-      },
-      android: {
-        priority: "high",
-        notification: {
-          channelId: "default_channel",
-          sound: "default",
-        },
-      },
-    };
-
-    const response = await admin.messaging().sendEachForMulticast(fcmPayload);
-    if (response.failureCount > 0) {
-      const failedTokens: string[] = [];
-      response.responses.forEach((resp, idx) => {
-        if (
-          !resp.success &&
-          resp.error?.code == "messaging/invalid-registration-token"
-        ) {
-          failedTokens.push(fcmTokens[idx]);
-        }
-      });
-
-      await Promise.all(
-        failedTokens.map((token) =>
-          this.fcmTokensService.removeToken(data.userId, token),
-        ),
+    if (fcmTokens.length === 0) {
+      console.info(
+        `User ${data.userId} has no FCM tokens. Skipping Firebase delivery.`,
       );
+    } else {
+      const fcmPayload: admin.messaging.MulticastMessage = {
+        tokens: fcmTokens,
+        notification: {
+          title: data.title,
+          body: data.body,
+        },
+        data: {
+          category: data.category,
+          metadata: JSON.stringify(data.metadata),
+        },
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "default_channel",
+            sound: "default",
+          },
+        },
+      };
+
+      const response = await admin.messaging().sendEachForMulticast(fcmPayload);
+      if (response.failureCount > 0) {
+        const failedTokens: string[] = [];
+        response.responses.forEach((resp, idx) => {
+          if (
+            !resp.success &&
+            resp.error?.code == "messaging/invalid-registration-token"
+          ) {
+            failedTokens.push(fcmTokens[idx]);
+          }
+        });
+
+        await Promise.all(
+          failedTokens.map((token) =>
+            this.fcmTokensService.removeToken(data.userId, token),
+          ),
+        );
+      }
     }
 
     await this.notificationsService.upsertNotification(
