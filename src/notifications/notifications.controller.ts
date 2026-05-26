@@ -59,84 +59,92 @@ export class NotificationsController {
     const channel = context.getChannelRef();
     const originalMsg = context.getMessage();
 
-    console.debug("Received notification request: ", data);
+    try {
+      console.debug("Received notification request: ", data);
 
-    const exists = await this.redis.exists(`notif:${data.id}`);
-    if (exists) {
-      console.info("Notification already sent: ", data.id);
-      channel.ack(originalMsg);
-      return;
-    }
+      const exists = await this.redis.exists(`notif:${data.id}`);
+      if (exists) {
+        console.info("Notification already sent: ", data.id);
+        channel.ack(originalMsg);
+        return;
+      }
 
-    const fcmTokens = await this.fcmTokensService.getTokens(data.userId);
+      const fcmTokens = await this.fcmTokensService.getTokens(data.userId);
 
-    const notification: NotificationBase = {
-      _id: data.id,
-      title: data.title,
-      body: data.body,
-      category: data.category,
-      metadata: data.metadata,
-    };
-
-    await this.notificationsService.upsertNotification(
-      data.userId,
-      notification,
-      NotificationStatus.PENDING,
-    );
-
-    if (fcmTokens.length === 0) {
-      console.info(
-        `User ${data.userId} has no FCM tokens. Skipping Firebase delivery.`,
-      );
-    } else {
-      const fcmPayload: admin.messaging.MulticastMessage = {
-        tokens: fcmTokens,
-        notification: {
-          title: data.title,
-          body: data.body,
-        },
-        data: {
-          category: data.category,
-          metadata: JSON.stringify(data.metadata),
-        },
-        android: {
-          priority: "high",
-          notification: {
-            channelId: "default_channel",
-            sound: "default",
-          },
-        },
+      const notification: NotificationBase = {
+        _id: data.id,
+        title: data.title,
+        body: data.body,
+        category: data.category,
+        metadata: data.metadata,
       };
 
-      const response = await admin.messaging().sendEachForMulticast(fcmPayload);
-      if (response.failureCount > 0) {
-        const failedTokens: string[] = [];
-        response.responses.forEach((resp, idx) => {
-          if (
-            !resp.success &&
-            resp.error?.code == "messaging/invalid-registration-token"
-          ) {
-            failedTokens.push(fcmTokens[idx]);
-          }
-        });
+      await this.notificationsService.upsertNotification(
+        data.userId,
+        notification,
+        NotificationStatus.PENDING,
+      );
 
-        await Promise.all(
-          failedTokens.map((token) =>
-            this.fcmTokensService.removeToken(data.userId, token),
-          ),
+      if (fcmTokens.length === 0) {
+        console.info(
+          `User ${data.userId} has no FCM tokens. Skipping Firebase delivery.`,
         );
+      } else {
+        const fcmPayload: admin.messaging.MulticastMessage = {
+          tokens: fcmTokens,
+          notification: {
+            title: data.title,
+            body: data.body,
+          },
+          data: {
+            category: data.category,
+            metadata: JSON.stringify(data.metadata),
+          },
+          android: {
+            priority: "high",
+            notification: {
+              channelId: "default_channel",
+              sound: "default",
+            },
+          },
+        };
+
+        const response =
+          await admin.messaging().sendEachForMulticast(fcmPayload);
+        if (response.failureCount > 0) {
+          const failedTokens: string[] = [];
+          response.responses.forEach((resp, idx) => {
+            if (
+              !resp.success &&
+              resp.error?.code == "messaging/invalid-registration-token"
+            ) {
+              failedTokens.push(fcmTokens[idx]);
+            }
+          });
+
+          await Promise.all(
+            failedTokens.map((token) =>
+              this.fcmTokensService.removeToken(data.userId, token),
+            ),
+          );
+        }
       }
+
+      await this.notificationsService.upsertNotification(
+        data.userId,
+        notification,
+        NotificationStatus.SENT,
+      );
+
+      this.redis.setex(`notif:${data.id}`, 3600, 1);
+
+      channel.ack(originalMsg);
+    } catch (error) {
+      console.error("Error processing notification: ", error);
+      // Requeue once if it's not already a redelivery to handle transient errors
+      const isRedelivered = originalMsg.fields.redelivered;
+      channel.nack(originalMsg, false, !isRedelivered);
     }
-
-    await this.notificationsService.upsertNotification(
-      data.userId,
-      notification,
-      NotificationStatus.SENT,
-    );
-
-    this.redis.setex(`notif:${data.id}`, 3600, 1);
-
-    channel.ack(originalMsg);
   }
 
   @Get("sent-count")

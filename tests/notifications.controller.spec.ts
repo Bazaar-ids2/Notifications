@@ -54,8 +54,11 @@ describe('NotificationsController', () => {
   const mockRmqContext = {
     getChannelRef: vi.fn().mockReturnValue({
       ack: vi.fn(),
+      nack: vi.fn(),
     }),
-    getMessage: vi.fn().mockReturnValue({}),
+    getMessage: vi.fn().mockReturnValue({
+      fields: { redelivered: false },
+    }),
   } as unknown as RmqContext;
 
   beforeEach(async () => {
@@ -124,6 +127,26 @@ describe('NotificationsController', () => {
 
       expect(mockFCMTokensService.removeToken).toHaveBeenCalledWith('u1', 't2');
       expect(mockFCMTokensService.removeToken).not.toHaveBeenCalledWith('u1', 't1');
+    });
+
+    it('should requeue on first error', async () => {
+      redis.exists.mockRejectedValue(new Error('Redis error'));
+      const nackSpy = vi.spyOn(mockRmqContext.getChannelRef(), 'nack');
+      (mockRmqContext.getMessage as any).mockReturnValue({ fields: { redelivered: false } });
+
+      await controller.handleNotification(payload, mockRmqContext);
+
+      expect(nackSpy).toHaveBeenCalledWith(expect.anything(), false, true);
+    });
+
+    it('should discard on redelivered error', async () => {
+      redis.exists.mockRejectedValue(new Error('Redis error'));
+      const nackSpy = vi.spyOn(mockRmqContext.getChannelRef(), 'nack');
+      (mockRmqContext.getMessage as any).mockReturnValue({ fields: { redelivered: true } });
+
+      await controller.handleNotification(payload, mockRmqContext);
+
+      expect(nackSpy).toHaveBeenCalledWith(expect.anything(), false, false);
     });
   });
 
