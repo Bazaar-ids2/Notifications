@@ -27,6 +27,7 @@ async function bootstrap() {
       urls: [rabbitUrl],
       queue: "notifications_queue",
       queueOptions: { durable: false },
+      noAck: false,
       deserializer: {
         deserialize(value) {
           if (value && value.pattern === undefined && value.data === undefined) {

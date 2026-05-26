@@ -100,6 +100,7 @@ describe("NotificationsController E2E", () => {
         urls: [rabbitUrl],
         queue: "notifications_queue",
         queueOptions: { durable: false },
+        noAck: false,
       },
     });
 
