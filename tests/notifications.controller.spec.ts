@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { RmqContext } from '@nestjs/microservices';
 import { NotificationStatus } from '../src/notifications/enums/notification-status.enum';
+import { getToken } from '@willsoto/nestjs-prometheus';
 
 // Mock Firebase Admin
 const { mockApps } = vi.hoisted(() => ({
@@ -58,6 +59,15 @@ describe('NotificationsController', () => {
     get: vi.fn().mockReturnValue('{}'),
   };
 
+  const mockCounter = {
+    inc: vi.fn(),
+  };
+
+  const mockGauge = {
+    inc: vi.fn(),
+    dec: vi.fn(),
+  };
+
   const mockRmqContext = {
     getChannelRef: vi.fn().mockReturnValue({
       ack: vi.fn(),
@@ -76,6 +86,8 @@ describe('NotificationsController', () => {
         { provide: NotificationsService, useValue: mockNotificationsService },
         { provide: FCMTokensService, useValue: mockFCMTokensService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: getToken('notifications_total'), useValue: mockCounter },
+        { provide: getToken('active_notifications_processing'), useValue: mockGauge },
       ],
     }).compile();
 
