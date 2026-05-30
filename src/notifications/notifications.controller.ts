@@ -69,6 +69,10 @@ export class NotificationsController {
       const exists = await this.redis.exists(`notif:${data.id}`);
       if (exists) {
         console.info("Notification already sent: ", data.id);
+        this.notificationsCounter.inc({
+          status: "duplicate",
+          category: data.category,
+        });
         channel.ack(originalMsg);
         return;
       }
