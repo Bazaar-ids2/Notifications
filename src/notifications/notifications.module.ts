@@ -10,6 +10,7 @@ import {
 } from "./schemas/user-notifications.schema";
 import { NotificationsRepository } from "./notifications.repository";
 import { NotificationsService } from "./notifications.service";
+import { makeCounterProvider } from "@willsoto/nestjs-prometheus";
 
 @Module({
   imports: [
@@ -24,7 +25,15 @@ import { NotificationsService } from "./notifications.service";
     ]),
   ],
   controllers: [NotificationsController],
-  providers: [NotificationsRepository, NotificationsService],
+  providers: [
+    NotificationsRepository,
+    NotificationsService,
+    makeCounterProvider({
+      name: "notifications_total",
+      help: "Total number of notifications processed",
+      labelNames: ["status", "category"],
+    }),
+  ],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}
