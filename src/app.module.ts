@@ -47,6 +47,11 @@ import { MetricsInterceptor } from "./common/interceptors/metrics.interceptor";
       name: "active_notifications_processing",
       help: "Number of notifications currently being processed",
     }),
+    makeGaugeProvider({
+      name: "service_health_status",
+      help: "Health status of external services (1 for up, 0 for down)",
+      labelNames: ["service"],
+    }),
     {
       provide: APP_INTERCEPTOR,
       useClass: MetricsInterceptor,
