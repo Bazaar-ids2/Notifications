@@ -5,15 +5,17 @@ import {
   CallHandler,
 } from "@nestjs/common";
 import { InjectMetric } from "@willsoto/nestjs-prometheus";
-import { Histogram } from "prom-client";
+import { Histogram, Gauge } from "prom-client";
 import { Observable } from "rxjs";
-import { tap } from "rxjs/operators";
+import { tap, finalize } from "rxjs/operators";
 
 @Injectable()
 export class MetricsInterceptor implements NestInterceptor {
   constructor(
     @InjectMetric("http_request_duration_seconds")
     private readonly histogram: Histogram,
+    @InjectMetric("active_requests")
+    private readonly activeRequests: Gauge,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
@@ -21,6 +23,8 @@ export class MetricsInterceptor implements NestInterceptor {
     const httpContext = context.switchToHttp();
     const request = httpContext.getRequest();
     const { method, url } = request;
+
+    this.activeRequests.inc();
 
     return next.handle().pipe(
       tap(() => {
@@ -35,6 +39,9 @@ export class MetricsInterceptor implements NestInterceptor {
           },
           duration,
         );
+      }),
+      finalize(() => {
+        this.activeRequests.dec();
       }),
     );
   }

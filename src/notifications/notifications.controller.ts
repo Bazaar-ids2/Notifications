@@ -28,7 +28,7 @@ import { NotificationData } from "./schemas/user-notifications.schema";
 import { UpdateNotificationStatusDto } from "./dto/update-notification-status.dto";
 import { SentNotificationsAmountDTO } from "./dto/sent-notifications-amount.dto";
 import { InjectMetric } from "@willsoto/nestjs-prometheus";
-import { Counter } from "prom-client";
+import { Counter, Gauge } from "prom-client";
 
 @ApiTags("notifications")
 @Controller("notifications")
@@ -40,6 +40,8 @@ export class NotificationsController {
     private readonly configService: ConfigService,
     @InjectMetric("notifications_total")
     private readonly notificationsCounter: Counter,
+    @InjectMetric("active_notifications_processing")
+    private readonly activeNotificationsGauge: Gauge,
   ) {
     if (admin.apps.length === 0) {
       const serviceAccount = JSON.parse(
@@ -58,6 +60,8 @@ export class NotificationsController {
   ) {
     const channel = context.getChannelRef();
     const originalMsg = context.getMessage();
+
+    this.activeNotificationsGauge.inc();
 
     try {
       console.debug("Received notification request: ", data);
@@ -156,6 +160,8 @@ export class NotificationsController {
       // Requeue once if it's not already a redelivery to handle transient errors
       const isRedelivered = originalMsg.fields.redelivered;
       channel.nack(originalMsg, false, !isRedelivered);
+    } finally {
+      this.activeNotificationsGauge.dec();
     }
   }
 

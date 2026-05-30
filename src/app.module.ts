@@ -6,6 +6,7 @@ import { RedisModule } from "./redis/redis.module";
 import {
   PrometheusModule,
   makeHistogramProvider,
+  makeGaugeProvider,
 } from "@willsoto/nestjs-prometheus";
 
 import configuration from "./config/configuration";
@@ -37,6 +38,14 @@ import { MetricsInterceptor } from "./common/interceptors/metrics.interceptor";
       help: "Duration of HTTP requests in seconds",
       labelNames: ["method", "route", "status_code"],
       buckets: [0.1, 0.3, 0.5, 0.7, 1, 3, 5, 10],
+    }),
+    makeGaugeProvider({
+      name: "active_requests",
+      help: "Number of active HTTP requests",
+    }),
+    makeGaugeProvider({
+      name: "active_notifications_processing",
+      help: "Number of notifications currently being processed",
     }),
     {
       provide: APP_INTERCEPTOR,
