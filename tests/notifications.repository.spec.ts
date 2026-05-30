@@ -133,6 +133,17 @@ describe('NotificationsRepository', () => {
     });
   });
 
+  describe('markAllNotificationsAsRead', () => {
+    it('should call updateOne with $[].status', async () => {
+      mockModel.updateOne.mockResolvedValue({ matchedCount: 1 });
+      await repository.markAllNotificationsAsRead('u1');
+      expect(mockModel.updateOne).toHaveBeenCalledWith(
+        { _id: 'u1' },
+        { $set: { 'notifications.$[].status': NotificationStatus.READ } }
+      );
+    });
+  });
+
   describe('getSentNotifications', () => {
     it('should return count', async () => {
       mockModel.aggregate.mockResolvedValue([{ count: 5 }]);
