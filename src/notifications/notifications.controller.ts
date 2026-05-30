@@ -7,14 +7,10 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Post,
   Query,
 } from "@nestjs/common";
-import {
-  EventPattern,
-  Payload,
-  Ctx,
-  RmqContext,
-} from "@nestjs/microservices";
+import { EventPattern, Payload, Ctx, RmqContext } from "@nestjs/microservices";
 import { NotificationRequestDto } from "./dto/notification-request.dto";
 import { REDIS_CLIENT } from "../redis/redis.module";
 import { Redis } from "@upstash/redis";
@@ -109,8 +105,9 @@ export class NotificationsController {
           },
         };
 
-        const response =
-          await admin.messaging().sendEachForMulticast(fcmPayload);
+        const response = await admin
+          .messaging()
+          .sendEachForMulticast(fcmPayload);
         if (response.failureCount > 0) {
           const failedTokens: string[] = [];
           response.responses.forEach((resp, idx) => {
@@ -148,19 +145,31 @@ export class NotificationsController {
   }
 
   @Get("sent-count")
-    @ApiOperation({ summary: "Get amount of notifications with SENT state" })
-    @ApiResponse({
+  @ApiOperation({ summary: "Get amount of notifications with SENT state" })
+  @ApiResponse({
     status: 200,
     description: "Returns amount of notifications",
     type: SentNotificationsAmountDTO,
-    })
-    async getSentNotifications(
-      @Headers("X-User-Id") userId: string,
-    ): Promise<SentNotificationsAmountDTO> {
-      const amount = await this.notificationsService.getSentNotifications(userId);
-      return { amount };
-    }
-    @Get()
+  })
+  async getSentNotifications(
+    @Headers("X-User-Id") userId: string,
+  ): Promise<SentNotificationsAmountDTO> {
+    const amount = await this.notificationsService.getSentNotifications(userId);
+    return { amount };
+  }
+
+  @Post("read-all")
+  @ApiOperation({ summary: "Mark all user notifications as READ" })
+  @ApiResponse({
+    status: 200,
+    description: "All notifications marked as read",
+  })
+  async markAllAsRead(@Headers("X-User-Id") userId: string) {
+    await this.notificationsService.markAllNotificationsAsRead(userId);
+    return { message: "All notifications marked as read successfully" };
+  }
+
+  @Get()
   @ApiOperation({ summary: "Get paginated user notifications" })
   @ApiResponse({
     status: 200,

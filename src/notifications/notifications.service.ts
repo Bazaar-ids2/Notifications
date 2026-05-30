@@ -48,6 +48,10 @@ export class NotificationsService {
     );
   }
 
+  async markAllNotificationsAsRead(userId: string) {
+    return this.notificationsRepository.markAllNotificationsAsRead(userId);
+  }
+
   async getSentNotifications(userId: string): Promise<number> {
     return this.notificationsRepository.getSentNotifications(userId);
   }

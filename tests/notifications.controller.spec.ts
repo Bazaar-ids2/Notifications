@@ -9,11 +9,17 @@ import { RmqContext } from '@nestjs/microservices';
 import { NotificationStatus } from '../src/notifications/enums/notification-status.enum';
 
 // Mock Firebase Admin
+const { mockApps } = vi.hoisted(() => ({
+  mockApps: [] as any[],
+}));
+
 vi.mock('firebase-admin', () => {
   const sendEachForMulticast = vi.fn();
   return {
-    apps: [],
-    initializeApp: vi.fn(),
+    apps: mockApps,
+    initializeApp: vi.fn(() => {
+      mockApps.push({});
+    }),
     credential: { cert: vi.fn() },
     messaging: vi.fn(() => ({
       sendEachForMulticast,
@@ -40,6 +46,7 @@ describe('NotificationsController', () => {
     getUserNotifications: vi.fn(),
     getNotificationById: vi.fn(),
     updateNotificationStatus: vi.fn(),
+    markAllNotificationsAsRead: vi.fn(),
   };
 
   const mockFCMTokensService = {
@@ -155,6 +162,13 @@ describe('NotificationsController', () => {
       mockNotificationsService.getSentNotifications.mockResolvedValue(10);
       const result = await controller.getSentNotifications('u1');
       expect(result).toEqual({ amount: 10 });
+    });
+
+    it('markAllAsRead', async () => {
+      mockNotificationsService.markAllNotificationsAsRead.mockResolvedValue({ matchedCount: 1 });
+      const result = await controller.markAllAsRead('u1');
+      expect(result.message).toBeDefined();
+      expect(mockNotificationsService.markAllNotificationsAsRead).toHaveBeenCalledWith('u1');
     });
 
     it('getUserNotifications', async () => {

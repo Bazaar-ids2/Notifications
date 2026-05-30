@@ -125,6 +125,13 @@ export class NotificationsRepository {
     );
   }
 
+  async markAllNotificationsAsRead(userId: string) {
+    return this.userNotificationsModel.updateOne(
+      { _id: userId },
+      { $set: { "notifications.$[].status": NotificationStatus.READ } },
+    );
+  }
+
   async getSentNotifications(userId: string): Promise<number> {
     const result = await this.userNotificationsModel.aggregate([
       { $match: { _id: userId } },
