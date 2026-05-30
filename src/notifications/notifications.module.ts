@@ -10,12 +10,18 @@ import {
 } from "./schemas/user-notifications.schema";
 import { NotificationsRepository } from "./notifications.repository";
 import { NotificationsService } from "./notifications.service";
+import {
+  PrometheusModule,
+  makeCounterProvider,
+  makeGaugeProvider,
+} from "@willsoto/nestjs-prometheus";
 
 @Module({
   imports: [
     MongodbModule,
     RedisModule,
     FCMTokensModule,
+    PrometheusModule,
     MongooseModule.forFeature([
       {
         name: UserNotifications.name,
@@ -24,7 +30,19 @@ import { NotificationsService } from "./notifications.service";
     ]),
   ],
   controllers: [NotificationsController],
-  providers: [NotificationsRepository, NotificationsService],
+  providers: [
+    NotificationsRepository,
+    NotificationsService,
+    makeCounterProvider({
+      name: "notifications_total",
+      help: "Total number of notifications processed",
+      labelNames: ["status", "category"],
+    }),
+    makeGaugeProvider({
+      name: "active_notifications_processing",
+      help: "Number of notifications currently being processed",
+    }),
+  ],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

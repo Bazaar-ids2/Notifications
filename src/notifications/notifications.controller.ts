@@ -27,6 +27,8 @@ import { PaginatedNotificationResponseDto } from "./dto/paginated-notification-r
 import { NotificationData } from "./schemas/user-notifications.schema";
 import { UpdateNotificationStatusDto } from "./dto/update-notification-status.dto";
 import { SentNotificationsAmountDTO } from "./dto/sent-notifications-amount.dto";
+import { InjectMetric } from "@willsoto/nestjs-prometheus";
+import { Counter, Gauge } from "prom-client";
 
 @ApiTags("notifications")
 @Controller("notifications")
@@ -36,6 +38,10 @@ export class NotificationsController {
     private readonly fcmTokensService: FCMTokensService,
     private readonly notificationsService: NotificationsService,
     private readonly configService: ConfigService,
+    @InjectMetric("notifications_total")
+    private readonly notificationsCounter: Counter,
+    @InjectMetric("active_notifications_processing")
+    private readonly activeNotificationsGauge: Gauge,
   ) {
     if (admin.apps.length === 0) {
       const serviceAccount = JSON.parse(
@@ -55,12 +61,18 @@ export class NotificationsController {
     const channel = context.getChannelRef();
     const originalMsg = context.getMessage();
 
+    this.activeNotificationsGauge.inc();
+
     try {
       console.debug("Received notification request: ", data);
 
       const exists = await this.redis.exists(`notif:${data.id}`);
       if (exists) {
         console.info("Notification already sent: ", data.id);
+        this.notificationsCounter.inc({
+          status: "duplicate",
+          category: data.category,
+        });
         channel.ack(originalMsg);
         return;
       }
@@ -133,14 +145,27 @@ export class NotificationsController {
         NotificationStatus.SENT,
       );
 
+      this.notificationsCounter.inc({
+        status: "success",
+        category: data.category,
+      });
+
       this.redis.setex(`notif:${data.id}`, 3600, 1);
 
       channel.ack(originalMsg);
     } catch (error) {
       console.error("Error processing notification: ", error);
+
+      this.notificationsCounter.inc({
+        status: "error",
+        category: data.category,
+      });
+
       // Requeue once if it's not already a redelivery to handle transient errors
       const isRedelivered = originalMsg.fields.redelivered;
       channel.nack(originalMsg, false, !isRedelivered);
+    } finally {
+      this.activeNotificationsGauge.dec();
     }
   }
 
