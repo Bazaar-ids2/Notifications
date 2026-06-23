@@ -1,0 +1,48 @@
+config:
+  target: "http://localhost:3001"
+  phases:
+    - duration: 30
+      arrivalRate: 1
+      rampTo: 10
+      name: "Ramp-up phase"
+    - duration: 60
+      arrivalRate: 10
+      name: "Sustained load phase"
+  ensure:
+    thresholds:
+      - http.response_time.p95: 500 # 95% of response times must be < 500ms
+    maxErrorRate: 1 # Maximum error rate in percentage (1% allowed)
+
+scenarios:
+  - name: "User checking notifications workflow"
+    flow:
+      # 1. Register FCM token
+      - post:
+          url: "/fcm-tokens"
+          headers:
+            "Content-Type": "application/json"
+            "X-User-Id": "user_{{ $randomNumber(1000, 9999) }}"
+          json:
+            token: "fcm_token_{{ $uuid }}"
+      - think: 1 # Think time: pause 1 second
+
+      # 2. Get User Notifications
+      - get:
+          url: "/notifications?page=1&limit=10"
+          headers:
+            "X-User-Id": "user_{{ $randomNumber(1000, 9999) }}"
+      - think: 1
+
+      # 3. Get Sent Notifications Count
+      - get:
+          url: "/notifications/sent-count"
+          headers:
+            "X-User-Id": "user_{{ $randomNumber(1000, 9999) }}"
+      - think: 1
+
+      # 4. Mark all as read
+      - post:
+          url: "/notifications/read-all"
+          headers:
+            "X-User-Id": "user_{{ $randomNumber(1000, 9999) }}"
+      - think: 2
