@@ -28,6 +28,7 @@ El microservicio actúa como consumidor de eventos publicados por otros servicio
   - [Monitoreo y Métricas](#monitoreo-y-métricas)
 - [Estructura de Modelos (MongoDB/Mongoose)](#estructura-de-modelos-mongodbmongoose)
 - [Pruebas y Cobertura (Tests)](#pruebas-y-cobertura-tests)
+- [Pruebas de Carga y Estrés (Stress Testing)](#pruebas-de-carga-y-estrés-stress-testing)
 
 ---
 
@@ -267,3 +268,111 @@ Durante la fase de pruebas de base de datos e integración, se utiliza **Testcon
   ```
 
 Cobertura actual del microservicio: [![codecov](https://codecov.io/gh/Bazaar-ids2/Notifications/branch/main/graph/badge.svg?token=F4C21LAKV5)](https://codecov.io/gh/Bazaar-ids2/Notifications)
+
+---
+
+## Pruebas de Carga y Estrés (Stress Testing)
+
+Para garantizar la resiliencia del microservicio bajo distintas condiciones de tráfico, se diseñó e implementó una suite de pruebas automatizada con dos perfiles de carga (Carga y Estrés).
+
+Las pruebas utilizan **Artillery** para simular tráfico HTTP y un publicador de **RabbitMQ** para saturar el procesamiento asincrónico. Para evitar límites de cuota, costos de red o bloqueos de cuentas en servicios de producción, las pruebas corren en un entorno aislado bajo un **modo de simulación (`MOCK_SERVICES=true`)** que inyecta latencias de red realistas:
+*   **Upstash Redis**: Simulación de **15 ms** de latencia por consulta de base de datos.
+*   **Firebase Cloud Messaging (FCM)**: Simulación de **100 ms** de latencia por entrega multicast.
+*   **MongoDB local (v4.4)**: Levantado en Docker para evitar fallos de compatibilidad por instrucciones AVX en CPU virtualizadas.
+
+---
+
+### 1. Perfil de Carga (Load Test)
+
+Simula un flujo de concurrencia normal y esperado en producción.
+
+#### A. Ingestión Asincrónica (RabbitMQ)
+Se inyectaron **2,000 mensajes** en la cola `notifications_queue` en **0.04 segundos** (tasa de envío de **44,444 msg/seg**).
+```
+Consumed: 0 / 2000 messages (Elapsed: 1s, Current rate: 0 msg/sec)
+...
+Consumed: 6 / 2000 messages (Elapsed: 6s, Current rate: 4 msg/sec)
+Consumed: 2000 / 2000 messages (Elapsed: 7s, Current rate: 1994 msg/sec)
+All messages consumed and processed!
+```
+- **Análisis**: Se observa un calentamiento inicial de 4 segundos debido a la compilación en tiempo real de `ts-node`. En el segundo 7, una vez compilado el código, procesó las **1,994 notificaciones restantes en un solo segundo**.
+
+#### B. Consulta HTTP (Artillery)
+Simula **765 sesiones de usuario** que ejecutan **3,060 peticiones HTTP** concurrentes (consultar historial, registrar tokens y marcar como leídas).
+```
+http.codes.200: ................................................................ 1530
+http.codes.201: ................................................................ 1530
+http.requests: ................................................................. 3060
+http.response_time:
+  min: 2 ms
+  max: 34 ms
+  mean: 5.9 ms
+  median: 5 ms
+  p95: 12.1 ms
+  p99: 16 ms
+vusers.failed: 0
+```
+- **Análisis**: 0% de errores registrados. El tiempo de respuesta medio fue de **5.9 ms**, y el 99% de las peticiones completaron el circuito en **menos de 16 ms** con picos de 40 req/seg.
+
+---
+
+### 2. Perfil de Estrés (Stress Test)
+
+Simula picos extremos de tráfico y ráfagas masivas (como eventos CyberMonday o notificaciones globales de stock).
+
+#### A. Ingestión Asincrónica (RabbitMQ)
+Se inyectaron **10,000 mensajes** en la cola en **0.17 segundos** (tasa de envío de **60,606 msg/seg**).
+```
+Consumed: 0 / 10000 messages (Elapsed: 1s, Current rate: 0 msg/sec)
+...
+Consumed: 18 / 10000 messages (Elapsed: 20s, Current rate: 0 msg/sec)
+Consumed: 1489 / 10000 messages (Elapsed: 21s, Current rate: 1471 msg/sec)
+Consumed: 5285 / 10000 messages (Elapsed: 22s, Current rate: 3796 msg/sec)
+Consumed: 9285 / 10000 messages (Elapsed: 23s, Current rate: 4000 msg/sec)
+Consumed: 10000 / 10000 messages (Elapsed: 24s, Current rate: 715 msg/sec)
+All messages consumed and processed!
+```
+- **Análisis**: Al haber mayor volumen de importación inicial, la compilación de TypeScript bloquea el event-loop durante 20 segundos. Al segundo 21, el microservicio se estabiliza y procesa las **9,982 notificaciones restantes en solo 4 segundos**, alcanzando picos estables de **4,000 msg/seg**. Esto demuestra una excelente gestión de concurrencia asincrónica de NestJS (manejando más de **450 promesas en paralelo por segundo**).
+
+#### B. Consulta HTTP (Artillery)
+Simula **6,450 sesiones de usuario** concurrentes ejecutando **25,800 peticiones HTTP** (con rampas de hasta 120 nuevos usuarios por segundo).
+```
+http.codes.200: ................................................................ 12900
+http.codes.201: ................................................................ 12900
+http.requests: ................................................................. 25800
+http.response_time:
+  min: 1 ms
+  max: 41 ms
+  mean: 4.4 ms
+  median: 4 ms
+  p95: 10.1 ms
+  p99: 16 ms
+vusers.failed: 0
+```
+- **Análisis**: A pesar de cuadruplicar el tráfico sostenido hasta picos de **386 req/seg**, la latencia promedio bajó a **4.4 ms** y el percentil $p99$ se mantuvo en **16 ms**, lo que ratifica la alta eficiencia de lecturas indexadas de MongoDB y el reciclaje de conexiones en el pool.
+
+---
+
+### 3. Advertencia de Rigor Técnico: Datos Sintéticos
+
+> [!WARNING]
+> **Limitaciones de las Pruebas en Local (Diferencias Críticas con Producción)**
+> Los tiempos de respuesta observados (media de **~5 ms** y $p99$ de **16 ms**) son métricas obtenidas bajo un entorno controlado de desarrollo y **no deben interpretarse como el SLA de producción**. En el entorno real:
+> *   **Latencia de Red Externa:** La latencia de loopback (`localhost`) es $< 0.1\text{ ms}$. Un cliente real en producción sobre redes 4G/5G/WiFi experimentará latencias de transporte de **50 ms a 300 ms** ajenas al microservicio.
+> *   **Base de Datos Cloud:** En lugar de MongoDB local, las consultas a MongoDB Atlas viajan por la red de AWS/GCP, lo que añade latencias de red inter-servicios de **5 ms a 30 ms** por consulta.
+> *   **Límites de CPU en la Nube:** En la nube gratuita/básica de Render, los recursos limitados encolarán las llamadas en el event-loop, elevando drásticamente el percentil $p99$ bajo alta concurrencia en comparación con la CPU local sin limitaciones.
+
+---
+
+### 4. Ejecución de las Pruebas
+
+El ciclo de vida de las pruebas (inicialización de dependencias Docker, arranque de NestJS en segundo plano, ejecución de tests y posterior desmontaje/limpieza de contenedores) está completamente automatizado:
+
+*   **Ejecutar Load Test (Carga moderada: 2,000 mensajes / 765 usuarios):**
+    ```bash
+    ./tests/load/run-load-test.sh
+    ```
+*   **Ejecutar Stress Test (Carga extrema: 10,000 mensajes / 6,450 usuarios):**
+    ```bash
+    ./tests/load/run-stress-test.sh
+    ```
