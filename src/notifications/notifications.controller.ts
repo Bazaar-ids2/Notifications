@@ -43,13 +43,21 @@ export class NotificationsController {
     @InjectMetric("active_notifications_processing")
     private readonly activeNotificationsGauge: Gauge,
   ) {
+    const isMock =
+      this.configService.get("MOCK_SERVICES") === "true" ||
+      process.env.MOCK_SERVICES === "true";
     if (admin.apps.length === 0) {
-      const serviceAccount = JSON.parse(
-        this.configService.get(EnvKey.FIREBASE_SERVICE_ACCOUNT) || "{}",
-      );
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
+      if (isMock) {
+        console.info(
+          "MOCK_SERVICES is enabled. Skipping Firebase Admin initialization.",
+        );
+      } else {
+        const serviceAccountStr = this.configService.get(EnvKey.FIREBASE_SERVICE_ACCOUNT);
+        const serviceAccount = JSON.parse(serviceAccountStr || "{}");
+        admin.initializeApp({
+          credential: admin.credential.cert(serviceAccount),
+        });
+      }
     }
   }
 
@@ -117,9 +125,26 @@ export class NotificationsController {
           },
         };
 
-        const response = await admin
-          .messaging()
-          .sendEachForMulticast(fcmPayload);
+        let response: admin.messaging.BatchResponse;
+        if (
+          this.configService.get("MOCK_SERVICES") === "true" ||
+          process.env.MOCK_SERVICES === "true"
+        ) {
+          // Simulate 100ms Firebase API latency
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          response = {
+            responses: fcmTokens.map(() => ({
+              success: true,
+              messageId: `mock_msg_${Math.random().toString(36).substring(2, 9)}`,
+            })),
+            successCount: fcmTokens.length,
+            failureCount: 0,
+          } as any;
+        } else {
+          response = await admin
+            .messaging()
+            .sendEachForMulticast(fcmPayload);
+        }
         if (response.failureCount > 0) {
           const failedTokens: string[] = [];
           response.responses.forEach((resp, idx) => {
